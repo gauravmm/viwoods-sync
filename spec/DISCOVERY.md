@@ -32,7 +32,7 @@ Errors use a *different* envelope (note the misspelled `reguestId`, present verb
 ```
 
 | Status | Meaning |
-|---|---|
+| --- | --- |
 | 200 | OK |
 | 400 | missing/invalid query param |
 | 404 | unknown route, **or** `{"code":404,"msg":"文件不存在"}` for a bad `filePath` |
@@ -43,7 +43,7 @@ Errors use a *different* envelope (note the misspelled `reguestId`, present verb
 ## CRUD summary
 
 | Operation | Supported | Endpoint |
-|---|---|---|
+| --- | --- | --- |
 | **Create** | yes | `POST /upload_chunk` (import a `.note`/pdf/image into a folder) |
 | **Read** | yes | `GET /getChildFolderList`, `/preview`, `/packageFile` → `/download` |
 | **Update** | **no** | no rename, no move, no edit, no in-place replace. Re-uploading creates a *duplicate* (`Name(1)`), it does not overwrite. |
@@ -67,7 +67,7 @@ Every failed push leaves an orphan note on the tablet that only a human can dele
 `GET /getChildFolderList?appType=root&folderId=` returns the six sections:
 
 | `appType` | UI name |
-|---|---|
+| --- | --- |
 | `APP_PAPER` | Paper |
 | `APP_DAILY` | Daily |
 | `APP_MEETING` | Meeting |
@@ -135,7 +135,7 @@ Note the mismatch: `fileName` is `"Image Template"` but `noteId` is `"PNG Templa
 ### `GET /getCurrentCapacity`
 
 | Param | Required | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `language` | yes (400 without) | `en`, `zh`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pt`, `ru`, … |
 
 ```json
@@ -151,7 +151,7 @@ Note the mismatch: `fileName` is `"Image Template"` but `noteId` is `"PNG Templa
 ### `GET /getChildFolderList` — **Read (list)**
 
 | Param | Required | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `appType` | yes | see table above; unvalidated |
 | `folderId` | yes | `""` for a section root |
 | `language` | yes | localises `fileName` of built-in folders |
@@ -176,7 +176,7 @@ header doesn't match — pure client-side race-cancellation. The server ignores 
 ### `GET /preview` — **Read (thumbnail)**
 
 | Param | Required |
-|---|---|
+| --- | --- |
 | `appType` | yes |
 | `folderId` | yes — the item's `notePId` |
 | `imageUrl` | yes — the item's `showBitmapPath`, URL-encoded |
@@ -196,7 +196,7 @@ No `ETag` and no `Last-Modified` on this route — only `Cache-Control: private`
 ### `GET /packageFile` — **Read (step 1 of 3: ask device to build the export)**
 
 | Param | Value for a **note** | Value for a **folder** |
-|---|---|---|
+| --- | --- | --- |
 | `appType` | e.g. `APP_PAPER` | same |
 | `fileUrl` | item's `noteId` | item's `noteId` |
 | `folderId` | item's **`notePId`** | item's **`noteId`** |
@@ -249,7 +249,7 @@ tablet deletes every packaged file. That is the only cleanup path, and it is man
 ### `GET /packageFolderProgress` — folder packaging poll
 
 | Param | Notes |
-|---|---|
+| --- | --- |
 | `appType` | |
 | `fileUrl` | the folder's `noteId` |
 
@@ -274,7 +274,7 @@ Does **not** delete anything already written.
 ### `GET /checkDownloadFile` — **Read (step 2: confirm the export exists)**
 
 | Param | Notes |
-|---|---|
+| --- | --- |
 | `filePath` | the path returned by `/packageFile`, percent-encoded |
 
 ```json
@@ -287,7 +287,7 @@ Optional in practice but a cheap way to get the expected byte count before downl
 ### `GET /download` — **Read (step 3: fetch the bytes)**
 
 | Param | Notes |
-|---|---|
+| --- | --- |
 | `filePath` | same path, percent-encoded |
 
 Returns the raw file. Verified: 246 544 bytes for `Paper 1.note`, matching `checkDownloadFile`.
@@ -339,7 +339,7 @@ changes such as added or removed pages.
 `multipart/form-data`, one request per 5 MiB chunk, chunks sent **sequentially**:
 
 | Field | Value |
-|---|---|
+| --- | --- |
 | `file` | the chunk bytes (5 242 880 B slices) |
 | `chunkIndex` | 0-based |
 | `totalChunks` | `ceil(size / 5242880)` |
@@ -366,7 +366,7 @@ To control the name on the tablet, rewrite the archive's internal JSON before up
 Client-side validation the device does *not* enforce (replicate it to get good error messages):
 
 | Code | Condition |
-|---|---|
+| --- | --- |
 | `-1` | file version incompatible with the app |
 | `-6` | `.note` exported by a *different* app (Paper `.note` ≠ Meeting `.note`) |
 | `-101` | > 300 files in one batch |
@@ -379,7 +379,7 @@ Client-side validation the device does *not* enforce (replicate it to get good e
 Allowed extensions per destination:
 
 | Destination | Extensions |
-|---|---|
+| --- | --- |
 | Paper/Meeting → Image Template | `png` `jpg` `jpeg` |
 | Paper → PDF Template | `pdf` `note` |
 | Learning folders | `pdf` `epub` `mobi` `azw3` `azw` `note` |

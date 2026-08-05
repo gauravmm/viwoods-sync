@@ -26,10 +26,3 @@ extend-select = ["I", "B", "UP"]
 include = ["viwoods_sync", "test_viwoods_sync.py"]
 typeCheckingMode = "strict"
 pythonVersion = "3.10"
-
-[tool.pymarkdown]
-# One line per paragraph is the house style, and spec/ carries inline HTML-ish device strings.
-plugins.md013.enabled = false
-plugins.md033.enabled = false
-# Without this, pymarkdown reads a skill file's YAML front matter as a setext heading.
-extensions.front-matter.enabled = true

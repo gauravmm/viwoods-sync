@@ -20,7 +20,7 @@
 ## Workflow
 
 - `python3 test_viwoods_sync.py` is the self-check. It needs `samples/` and no network.
-- `uvx ruff@0.16.1 check .`, `uvx ruff@0.16.1 format .`, `uvx pyright@1.1.411` and `uvx --from pymarkdownlnt==0.9.39 pymarkdown --config pyproject.toml scan spec/*.md *.md` are what pre-commit and CI run. Pyright runs in strict mode.
+- `uvx ruff@0.16.1 check .`, `uvx ruff@0.16.1 format .`, `uvx pyright@1.1.411` and `npx markdownlint-cli2@0.23.2 --fix "**/*.md"` are what pre-commit and CI run. Pyright runs in strict mode.
 - A bare code fence fails MD040. Tag every fence, and use `text` for output, paths and pseudo-code.
 - If you delete or rename a spec, fix every reference to it in the same commit. `rg 'spec/[A-Za-z0-9/_-]+\.md' viwoods_sync spec *.md` lists them.
 - Fix stale spec references opportunistically when you write nearby.

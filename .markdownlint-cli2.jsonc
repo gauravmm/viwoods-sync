@@ -1,0 +1,13 @@
+{
+  "config": {
+    // One line per paragraph is the house style, and spec/ quotes device output
+    // that reads as inline HTML.
+    "MD013": false,
+    "MD033": false,
+    // Pin the table style. Left to infer, MD060 reads a table whose cells happen to
+    // line up as "aligned" and then demands padding in every other table.
+    "MD060": { "style": "compact" }
+  },
+  // Vendored, so its bare URLs are not ours to rewrite.
+  "ignores": [".claude/**"]
+}

@@ -4,7 +4,7 @@ Derived from four files pulled off the device via `/packageFile` + `/download` (
 kept in `samples/`:
 
 | Sample | Section | App | Contents |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `Paper1.note` | Paper | `com.wisky.notewriter` 1.6.5, dbVersion 16 | 3 pages, all inked |
 | `Paper2.note` | Paper | same | 4 pages, **one blank** |
 | `TestI.note` | Paper | same | 1 page |
@@ -57,7 +57,7 @@ absent.
 one record type, distinguished only by `fileType`:
 
 | `fileType` | Meaning | Example `id` |
-|---|---|---|
+| --- | --- | --- |
 | 2 | user root dir | `NOTE_USER_DIR_ID_wisky_visitor_id` |
 | 3 | folder | `NOTE_DEFAULT_DIR_ID_wisky_visitor_id` |
 | 20 | note | UUID |
@@ -132,7 +132,7 @@ An array over **all** pages of the note. Each entry:
 ### `resourceType`
 
 | Value | File | Present in archive | What it is |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1 | `mainBmp_<id>.png` | yes (not for blank pages) | **ink layer**: 1920×2560 RGBA, RGB channels all 0, alpha carries the strokes |
 | 2 | `screenshotBmp_<pageId>.png` | yes | **flattened page render**: 1920×2560, fully opaque, template + ink |
 | 6 | `audio/audio_<epoch_ms>.mp4` | yes | AAC mono 16 kHz in MP4; `nickname` is the label (`"Audio 1"`) |
@@ -212,7 +212,7 @@ Paper notes in these samples ship no template files at all.
 ## Paper vs Meeting
 
 | | Paper | Meeting |
-|---|---|---|
+| --- | --- | --- |
 | `packageName` | `com.wisky.notewriter` | `com.wisky.meeting` |
 | `dbVersion` | 16 | 3 |
 | `FolderTreeFileInfo` | present | absent |
