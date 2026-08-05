@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      # Runs ruff and pyright from .pre-commit-config.yaml, so versions live in one place.
+      - uses: pre-commit/action@v3.0.1
+      - name: Self-check
+        run: |
+          if [ -d samples ]; then
+            python3 test_viwoods_sync.py
+          else
+            echo "samples/ is not committed, so the self-check cannot run here."
+          fi
