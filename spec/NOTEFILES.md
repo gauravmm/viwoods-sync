@@ -26,7 +26,7 @@ Entry names are prefixed with the note's display name and a space is legal in th
 
 ## Layout
 
-```
+```text
 <Name>_HeaderInfo.json           app + schema version   (always)
 <Name>_NoteFileInfo.json         the note itself        (always)
 <Name>_PageListFileInfo.json     ordered pages          (always)
@@ -151,7 +151,7 @@ files and similar. Treat unknown types as opaque.
 
 The ink bitmap, its stroke data and the page are chained through **three different id fields**:
 
-```
+```text
 page (PageListFileInfo.id)  = b2754a9d-…
   └── resource A: resourceType 1, pid = b2754a9d-…, id = e9236c9a-…
                   fileName = mainBmp_e812e0cc-….png      ← the UUID in the filename is NOT the id

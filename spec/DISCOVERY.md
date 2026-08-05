@@ -82,7 +82,7 @@ Every failed push leaves an orphan note on the tablet that only a human can dele
 
 The tree is walked by feeding the child's `noteId` back in as the parent's `folderId`:
 
-```
+```text
 GET /getChildFolderList?appType=root&folderId=            → sections (items have no noteId)
 GET /getChildFolderList?appType=APP_PAPER&folderId=       → Paper's children
 GET /getChildFolderList?appType=APP_PAPER&folderId=<noteId of a folder>
@@ -120,7 +120,7 @@ Root-level section entries carry **no `noteId`** — descend into a section with
 
 Fixed folder layouts observed:
 
-```
+```text
 APP_PAPER   → PDF Template | Image Template (noteId "PNG Template") | Audio File | <user folders> | <notes>
 APP_MEETING → Meetings | Image Template (noteId "PNG Template") | Audio File
 ```
@@ -222,14 +222,14 @@ causes the server to reset the connection rather than 404.
 
 ### Where packaged files land
 
-```
+```text
 /storage/emulated/0/Android/data/com.wisky.lantransfer/files/download/<section>/<folderId>/<fileName>
 ```
 
 `<section>` is the lowercased app name (`paper`, `meeting`, …); `<folderId>` is the `folderId` you
 passed; `<fileName>` is the `fileName` you passed. Observed:
 
-```
+```text
 …/files/download/paper/NOTE_DEFAULT_DIR_ID_wisky_visitor_id/Paper 1.note
 …/files/download/meeting/NOTE_DEFAULT_DIR_ID_wisky_visitor_id/Mc Design review.note
 …/files/download/meeting/Meetings/Meetings.zip
@@ -395,7 +395,7 @@ level, and in `Audio File` folders.
 
 **Download a note as `.note`:**
 
-```
+```text
 1. GET /getChildFolderList  → find the item, keep noteId + notePId
 2. GET /packageFile?appType=…&fileUrl=<noteId>&folderId=<notePId>
         &fileName=<name>.note&fileFormat=note&childFileFormat=note&isFolder=false
@@ -405,7 +405,7 @@ level, and in `Audio File` folders.
 
 **Download a whole folder as a zip of `.note`s:**
 
-```
+```text
 1. GET /packageFile?…&fileUrl=<folderNoteId>&folderId=<folderNoteId>&isFolder=true
         &fileName=<name>.zip&fileFormat=zip&childFileFormat=note
 2. poll GET /packageFolderProgress?appType=…&fileUrl=<folderNoteId> every 5s

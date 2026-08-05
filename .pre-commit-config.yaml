@@ -9,6 +9,12 @@ repos:
     rev: v1.1.411
     hooks:
       - id: pyright
+  - repo: https://github.com/jackdewinter/pymarkdown
+    rev: v0.9.39
+    hooks:
+      - id: pymarkdown
+        args: [--config, pyproject.toml, scan]
+        exclude: ^\.claude/
   - repo: local
     hooks:
       - id: ascii-only
