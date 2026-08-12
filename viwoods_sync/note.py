@@ -15,6 +15,14 @@ THUMBNAIL = 9  # Thumbnail_<pageId>.png
 
 Record = dict[str, Any]
 
+# The note metadata record. Excluded from the note digest: a background cloud sync
+# rewrites its lastSyncTime and etag with no user edit.
+NOTE_INFO = "_NoteFileInfo.json"
+
+
+class UnsupportedNote(ValueError):
+    """Not a .note archive. Memo sections and imported pdf/epub files reach here."""
+
 
 def _digest(names: Iterable[str], read: Callable[[str], bytes | None]) -> str:
     """Content digest over the named members. Stable across repackagings, unlike zip mtimes."""
@@ -85,7 +93,10 @@ class Audio:
 class Note:
     def __init__(self, data: bytes) -> None:
         self.data: bytes = data
-        self._zip: zipfile.ZipFile = zipfile.ZipFile(io.BytesIO(data))
+        try:
+            self._zip: zipfile.ZipFile = zipfile.ZipFile(io.BytesIO(data))
+        except zipfile.BadZipFile as e:
+            raise UnsupportedNote(f"not an archive: {data[:8]!r}") from e
         self._names: set[str] = set(self._zip.namelist())
         self._by_basename: dict[str, str] = {
             n.rsplit("/", 1)[-1]: n for n in self._names
@@ -114,7 +125,9 @@ class Note:
             return cls(f.read())
 
     def _meta(self, suffix: str) -> Any:
-        name = next(n for n in self._names if n.endswith(suffix))
+        name = next((n for n in self._names if n.endswith(suffix)), None)
+        if name is None:
+            raise UnsupportedNote(f"no {suffix} in archive")
         return json.loads(self._zip.read(name))
 
     def read(self, name: str) -> bytes | None:
@@ -145,7 +158,11 @@ class Note:
 
     @property
     def digest(self) -> str:
-        return _digest(self._names, self.read)
+        """Content digest, minus the note record. A cloud sync rewrites that record's
+        lastSyncTime and etag with no user edit. Member names are hashed, and they carry
+        the note name, so a rename still moves the digest.
+        """
+        return _digest([n for n in self._names if not n.endswith(NOTE_INFO)], self.read)
 
     def __repr__(self) -> str:
         return f"<Note {self.name!r} {len(self.pages)} pages {len(self.audio)} audio>"

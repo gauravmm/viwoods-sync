@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .client import SECTIONS, Client, Device, DeviceError, Item
-from .note import Audio, Note, Page
+from .note import Audio, Note, Page, UnsupportedNote
 
 ADDED, MODIFIED, REMOVED = "added", "modified", "removed"
 
@@ -86,6 +86,24 @@ def _record(item: Item, note: Note) -> JournalEntry:
             for p in note.pages
         },
         "audio": {a.name: a.digest for a in note.audio},
+    }
+
+
+def _skipped(item: Item) -> JournalEntry:
+    """Journal entry for an item this reader cannot parse.
+
+    Keeping updateTime stops the next run from downloading it again. Empty pages make
+    the thumbnail poll trivially true, so the normal skip path applies.
+    """
+    return {
+        "appType": item["appType"],
+        "notePId": item.get("notePId", ""),
+        "fileName": item["fileName"],
+        "updateTime": item.get("updateTime", 0),
+        "unsupported": True,
+        "digest": "",
+        "pages": {},
+        "audio": {},
     }
 
 
@@ -177,7 +195,12 @@ def sync(
                 ):
                     continue
 
-                note = Note(client.download_note(item))
+                try:
+                    note = Note(client.download_note(item))
+                except UnsupportedNote:
+                    notes[note_id] = _skipped(item)
+                    continue
+
                 if prev and prev["digest"] == note.digest:
                     notes[note_id]["updateTime"] = item.get("updateTime", 0)
                     continue
