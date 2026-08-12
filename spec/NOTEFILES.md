@@ -58,10 +58,13 @@ one record type, distinguished only by `fileType`:
 
 | `fileType` | Meaning | Example `id` |
 | --- | --- | --- |
-| 2 | user root dir | `NOTE_USER_DIR_ID_wisky_visitor_id` |
+| 2 | user root dir | `NOTE_USER_DIR_ID_19449`, `NOTE_USER_DIR_ID_wisky_visitor_id` |
 | 3 | folder | `NOTE_DEFAULT_DIR_ID_wisky_visitor_id` |
 | 20 | note | UUID |
 | 30 | page | UUID |
+
+The account id in a root-dir id is the signed-in user's, so these strings are not constants.
+A page record identifies itself with `id`; there is no `pageId` key.
 
 ```json
 {
@@ -95,9 +98,18 @@ Fields that actually carry information:
 
 Fields that are dead weight in every sample: `page`, `resource`, `outlinks` (always `[]`; `outlinks`
 and `catalogueTab` are Paper-only — Meeting records omit both),
-`totalPageSize`, `uniqueId`, `lastSyncTime`, `description`, `fileParentName`, `iconResource`,
-`catalogueTab`, `isChecked`, `isShowMenu`. `fileState` is always 1. `author == userId ==
-"wisky_visitor_id"` (the not-signed-in placeholder).
+`totalPageSize`, `uniqueId`, `description`, `fileParentName`, `iconResource`,
+`catalogueTab`, `isChecked`, `isShowMenu`. `fileState` is always 1. `author == userId`, which holds
+the numeric account id when signed in and `"wisky_visitor_id"` when not.
+
+Records from a signed-in device add cloud-sync fields: `cloudId`, `etag` (an md5-shaped hex digest),
+`syncState`, `version` and `userModifiedTime`, and a populated `lastSyncTime`. **A background sync
+rewrites `lastSyncTime` and `etag` without any user edit**, so a whole-archive digest reports a
+change that never happened. Exclude `*_NoteFileInfo.json` from the digest.
+
+`etag` is cloud bookkeeping, not a local checksum: page records carry an empty one, an imported note
+carries an empty one until it syncs, and the note's value reproduces no md5 over the archive members
+or over the record itself. Do not treat it as a content hash — see `DISCOVERY.md` Q3.
 
 `FolderTreeFileInfo.json` is an **array**, root-first: `[user dir (fileType 2), folder (fileType 3)]`.
 Only Paper notes carry it; the Meeting sample has none.

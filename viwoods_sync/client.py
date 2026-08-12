@@ -1,10 +1,9 @@
 """HTTP client for the AiPaper LAN Transfer server. See spec/DISCOVERY.md."""
 
+import http.client
 import json
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Iterator
 from typing import Any, Protocol
 
@@ -60,19 +59,30 @@ class Client:
         self.retries: int = retries
 
     def get(self, path: str, **params: str) -> bytes:
-        """Raw GET. quote_via=quote because '+' for space resets the connection."""
+        """Raw GET.
+
+        http.client, not urllib.request: urlopen sends "Connection: close", and the
+        device answers that with a truncated body and a socket reset.
+        """
         query = urllib.parse.urlencode(params, quote_via=urllib.parse.quote)
-        url = f"{self.host}/{path}?{query}"
+        url = urllib.parse.urlsplit(self.host)
         last: Exception | None = None
         for attempt in range(self.retries):
+            conn = http.client.HTTPConnection(
+                url.hostname or "", url.port, timeout=self.timeout
+            )
             try:
-                with urllib.request.urlopen(url, timeout=self.timeout) as r:
-                    return r.read()
-            except urllib.error.HTTPError as e:
-                raise DeviceError(f"{e.code} {path}: {e.read()[:200]!r}") from e
-            except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+                conn.request("GET", f"/{path}?{query}")
+                response = conn.getresponse()
+                body = response.read()
+                if response.status != 200:
+                    raise DeviceError(f"{response.status} {path}: {body[:200]!r}")
+                return body
+            except (OSError, http.client.HTTPException) as e:
                 last = e
                 time.sleep(2**attempt)
+            finally:
+                conn.close()
         raise DeviceUnreachable(f"{path}: {last} (is the tablet awake?)")
 
     def api(self, path: str, **params: str) -> Any:

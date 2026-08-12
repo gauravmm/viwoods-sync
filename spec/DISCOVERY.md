@@ -102,7 +102,8 @@ Root-level section entries carry **no `noteId`** — descend into a section with
   "isSelect": false,
   "encryption": false,
   "noteId": "c83af788-046e-472f-a895-9a322fef4ebc",
-  "notePId": "NOTE_DEFAULT_DIR_ID_wisky_visitor_id",
+  "notePId": "NOTE_USER_DIR_ID_19449",
+  "parentNoteId": "NOTE_USER_DIR_ID_19449",
   "showBitmapPath": "content://com.wisky.libnotewriter.contentprovider.ScreenShotProvider/screenshot/<noteId>",
   "size": 0,
   "updateTime": 1785850039519
@@ -110,10 +111,17 @@ Root-level section entries carry **no `noteId`** — descend into a section with
 ```
 
 - `noteId` — the item's own id. UUID for user content; a literal English string for the built-in
-  pseudo-folders (`"PDF Template"`, `"PNG Template"`, `"Audio File"`, `"Meetings"`).
-- `notePId` — parent folder id. Present on leaves; absent on section roots.
-- `size` is **always 0** and `updateTime` is 0 for built-in folders. Do not rely on either for
-  change detection except on real notes, where `updateTime` is a valid epoch-ms mtime.
+  pseudo-folders (`"PNG Template"`, `"Audio File"`, `"Pickings"`, `"Screenshot"`, `"AiNotes"`,
+  `"Reading Notes"`).
+- `notePId` — parent folder id. It is **account-scoped, not a constant**: `NOTE_USER_DIR_ID_<userId>`
+  on a signed-in device, `NOTE_DEFAULT_DIR_ID_wisky_visitor_id` when signed out. Never hardcode it.
+  Empty string on loose Learning and Memo items.
+- `parentNoteId` — a second parent id the web UI never reads. On a note it repeats `notePId`; on a
+  folder it holds a **display grouping** (`"Papers"`, `"Meetings"`) that is not a listable
+  `folderId`. Prefer `notePId`.
+- `size` is **always 0**. `updateTime` is 0 on built-in folders only; user folders and notes carry a
+  real epoch-ms mtime.
+- `isEmptyFolder` is **unreliable** — empty user folders report `false`. List the folder to tell.
 - `isFolder` decides `noteId` vs `notePId` usage everywhere downstream (see `folderId` below).
 - Deeper listings also embed a `parentFolder` object (same shape, one level up).
 - `encryption: true` marks a locked note. Untested — no encrypted note existed on the device.
@@ -121,12 +129,18 @@ Root-level section entries carry **no `noteId`** — descend into a section with
 Fixed folder layouts observed:
 
 ```text
-APP_PAPER   → PDF Template | Image Template (noteId "PNG Template") | Audio File | <user folders> | <notes>
-APP_MEETING → Meetings | Image Template (noteId "PNG Template") | Audio File
+APP_PAPER   → Image templates (noteId "PNG Template") | Audio files (noteId "Audio File") | <user folders> | <notes>
+APP_MEETING → Image templates | Audio files | <notes>
+APP_LEARNING→ Reading Notes | <loose pdf/epub items>
+APP_PICKING → PickNotes (noteId "Pickings") | VisualNotes (noteId "Screenshot") | AiNotes
 ```
 
-Note the mismatch: `fileName` is `"Image Template"` but `noteId` is `"PNG Template"`. Always key off
-`noteId`, never the display name — `fileName` is localised by the `language` param.
+Every built-in name mismatches its id, so always key off `noteId` — `fileName` is localised by the
+`language` param. There is no `PDF Template` folder, and `Meetings` is not listed: Meeting notes sit
+at the section root carrying `parentNoteId: "Meetings"`.
+
+Loose Learning items (an imported pdf) use a different provider and carry no parent:
+`content://com.wisky.moduleprovider.ImageProvider/image/<md5>`, `notePId: ""`.
 
 ---
 
@@ -136,7 +150,7 @@ Note the mismatch: `fileName` is `"Image Template"` but `noteId` is `"PNG Templa
 
 | Param | Required | Notes |
 | --- | --- | --- |
-| `language` | yes (400 without) | `en`, `zh`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pt`, `ru`, … |
+| `language` | no | `en`, `zh`, `de`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pt`, `ru`, … |
 
 ```json
 {"code":200,"data":{
@@ -159,16 +173,14 @@ Note the mismatch: `fileName` is `"Image Template"` but `noteId` is `"PNG Templa
 Returns `data: [ <list item>, … ]`; `data: []` for an empty folder.
 
 **This is the only way to get a modification time without downloading a note.** `updateTime`
-(epoch ms) equals the archive's `*_NoteFileInfo.json` → `lastModifiedTime` exactly — verified on all
-four samples across Paper and Meeting. One list call yields mtimes for a whole folder, no
-`/packageFile` round-trip.
+(epoch ms) equals the archive's `*_NoteFileInfo.json` → `lastModifiedTime` exactly. One list call
+yields mtimes for a whole folder, no `/packageFile` round-trip.
 
-Caveat: it is the **note-level** timestamp. In every sample the newest *page* `lastModifiedTime`
-inside the archive was **later** than it — by 2 s (Test I), 21 s (Paper 1) and 15 min (Paper 2) —
-and those page times all predate the packaging run, so the export did not create them. Page saves
-do not reliably propagate to the note record. Treat `updateTime` as a **lower bound**: a change in
-it proves the note changed; an unchanged value does not prove it didn't. `size` is always 0, so
-there is no size-based fallback; hash the downloaded archive if you need certainty.
+`updateTime` tracks page-level work. Measured live on a one-page note: an ink stroke moved it
+`…686431` → `…650475`, and adding a page moved it `…650475` → `…074523`, which also matched the new
+page's own `lastModifiedTime`. Older samples showed the note record lagging the newest page by up to
+15 min, so treat a **rise as proof of change** and prefer a digest when you need proof of *no*
+change. `size` is always 0, so there is no size-based fallback.
 
 The web UI also sends a `sign: <timestamp>` **request header** and discards responses whose echoed
 header doesn't match — pure client-side race-cancellation. The server ignores it; skip it.
@@ -185,11 +197,14 @@ Returns raw image bytes. `Content-Type: image/jpeg` is **wrong** — the bytes a
 (byte-identical to the `Thumbnail_<pageId>.png` inside the note archive). Sniff, don't trust the header.
 
 **`imageUrl` accepts a page id as well as a note id.** Substituting a page id into the
-`content://…/screenshot/<id>` URI returns *that page's* thumbnail; a note id returns the cover
-(= page with `order` 0). Verified on a 3-page note — 14507 / 2980 / 2246 bytes, each md5-identical
-to the corresponding `Thumbnail_<pageId>.png` in the archive, and stable across repeated calls.
+`content://…/screenshot/<id>` URI returns *that page's* thumbnail. Each is md5-identical to the
+corresponding `Thumbnail_<pageId>.png` in the archive and stable across repeated calls.
 Page ids are only obtainable from a previously downloaded archive (`*_PageListFileInfo.json`);
 nothing in `/getChildFolderList` exposes them.
+
+A **note id does not return `order` 0**. On a 2-page note it returned the `order` 1 thumbnail, which
+was also the most recently modified page — one note cannot separate those two rules. Do not assume
+the cover is a specific page; ask for a page id when you need a known one.
 
 No `ETag` and no `Last-Modified` on this route — only `Cache-Control: private`.
 
@@ -207,6 +222,10 @@ No `ETag` and no `Last-Modified` on this route — only `Cache-Control: private`
 
 `fileUrl` is the note id for everything **except** Image-Template items, where the UI passes
 `showBitmapPath` instead.
+
+Working `fileFormat` values for a Paper note on SE03: `note`, `pdf`, `png`. The bundle also offers
+`txt` and `html`, but both answer `{"code":404,"msg":"文件不存在"}` here — they are gated to
+device/section combinations this hardware does not have.
 
 Returns the on-device absolute path of the packaged file:
 
@@ -239,9 +258,10 @@ passed; `<fileName>` is the `fileName` you passed. Observed:
 the scheme before passing it to `/download`.
 
 **There is no endpoint to remove these.** The path is fully determined by the request parameters
-with no uniquifier, so repackaging the same note in the same format should overwrite rather than
-accumulate — meaning the cost is bounded by one file per (note, format), not per call. *That is
-inference from the naming scheme, not a measurement* — see Open Questions.
+with no uniquifier, and repackaging overwrites: two `/packageFile` calls with identical params
+returned the identical path. Formats are siblings, not replacements — `Paper 4.note` (126 736 B),
+`Paper 4.pdf` (272 524 B) and `Paper 4.png` (70 757 B) all existed at once. **The leak is bounded at
+one file per (note, format), not per call.**
 
 Because the directory is under `Android/data/<pkg>/`, clearing the LAN Transfer app's storage on the
 tablet deletes every packaged file. That is the only cleanup path, and it is manual.
@@ -316,15 +336,22 @@ for name in sorted(z.namelist()):
 Stable across packagings. Costs a full `/packageFile` + `/download`, and each `/packageFile` writes
 a copy to device storage that no endpoint can remove, so do not use this as a poll.
 
-**2. Per-page thumbnail hash via `/preview` — cheap and content-derived.**
-2–15 KB per page, one request each, byte-stable, byte-identical to the archive thumbnails. After an
-initial download supplies the page ids, this detects edits to any known page.
-Two gaps: it cannot discover a **newly added** page (page ids come only from the archive), and
-*whether the thumbnail is regenerated on every edit was not verified* — it requires someone drawing
-on the tablet mid-test. Confirm this before trusting it as the sole signal.
+Background **cloud sync** rewrites `lastSyncTime` and `etag` inside `*_NoteFileInfo.json` with no
+user edit, which changes both the archive bytes and the member digest. A digest change therefore
+proves the *file* changed, not that a human drew anything. Exclude `*_NoteFileInfo.json`, or accept
+the false positives.
 
-**3. `updateTime` from `/getChildFolderList` — free, but a lower bound.**
-See the caveat under that endpoint: page saves do not reliably bump it.
+**2. Per-page thumbnail hash via `/preview` — cheap and content-derived.**
+2–15 KB per page, one request each, byte-stable, byte-identical to the archive thumbnails. The
+thumbnail **is** regenerated on edit: one stroke took a page from 7632 to 8911 bytes, while an
+untouched page stayed byte-identical across the same interval. After an initial download supplies
+the page ids, this reliably detects edits to any known page.
+Remaining gap: it cannot discover a **newly added** page, because page ids come only from the
+archive. Pair it with `updateTime`.
+
+**3. `updateTime` from `/getChildFolderList` — free, and it moves for both edits and new pages.**
+Verified live for a stroke and for an added page. This is the trigger for "re-download to re-learn
+the page list".
 
 **4. Not available:** `ETag`, `Last-Modified`, `If-Modified-Since`, and listing `size` (always 0).
 `Accept-Ranges: bytes` on `/download` is real but useless for this — the leading bytes are the zip
@@ -336,13 +363,14 @@ changes such as added or removed pages.
 
 ### `POST /upload_chunk` — **Create**
 
-`multipart/form-data`, one request per 5 MiB chunk, chunks sent **sequentially**:
+`multipart/form-data`, one request per 2 MiB chunk, chunks sent **sequentially**, each retried
+twice with a 300 s timeout:
 
 | Field | Value |
 | --- | --- |
-| `file` | the chunk bytes (5 242 880 B slices) |
+| `file` | the chunk bytes (2 097 152 B slices) |
 | `chunkIndex` | 0-based |
-| `totalChunks` | `ceil(size / 5242880)` |
+| `totalChunks` | `ceil(size / 2097152)` |
 | `fileMd5` | MD5 of the **whole** file, hex (the UI uses SparkMD5 over 2 MiB reads) |
 | `fileId` | `fileMd5 + <random int 0–10000>` — per-upload session id |
 | `fileName` | display name, e.g. `MyNote.note` |
@@ -351,12 +379,20 @@ changes such as added or removed pages.
 
 Response per chunk:
 
-- intermediate chunk → `{"code":200,"data":"<fileMd5>_chunk_success"}`
+- intermediate chunk → `{"code":200,"data":"<fileName>_<fileId>_<chunkIndex>_chunk_success"}`
 - final chunk → `{"code":200,"data":"<new noteId>"}` — the note now exists.
 
-Verified round-trip: a 64 720 B `.note` uploaded as one chunk to
-`APP_PAPER` / `NOTE_DEFAULT_DIR_ID_wisky_visitor_id` returned a fresh UUID and appeared in the
-listing immediately.
+Match the suffix, not the whole string: the web UI only tests `endsWith("_chunk_success")`.
+
+Verified round-trip on this build, single- and multi-chunk: a 126 736 B `.note` in one chunk and a
+3 126 791 B one in two chunks both returned a fresh UUID and appeared in the listing at once.
+
+- The device **re-packages from its own database** on import. An unknown archive entry
+  (`padding.bin`) was accepted at upload and absent from the re-exported note.
+- The imported note keeps the archive's `creationTime` and `lastModifiedTime`, so its `updateTime`
+  is the *original* mtime, not the import time. A sync tool that pushes and then polls will not see
+  a new timestamp.
+- The imported note's `etag` is empty until the device syncs it.
 
 **The `fileName` field is ignored for naming.** The device names the note from the `fileName` inside
 the archive's `*_NoteFileInfo.json`, and de-duplicates by appending `(1)`, `(2)`… So uploading a
@@ -375,6 +411,8 @@ Client-side validation the device does *not* enforce (replicate it to get good e
 | `-104` | basename longer than 125 chars |
 | `-106` | device free space below 2 GB |
 | `-107` | extension not allowed for the destination folder |
+
+`-100`, `-105` and `-109` also appear in the bundle with no reachable message; meaning unknown.
 
 Allowed extensions per destination:
 
@@ -412,12 +450,18 @@ level, and in `Audio File` folders.
 3. GET /download?filePath=<packageFileUriStr minus the file:// scheme>
 ```
 
-**Upload:** chunk at 5 MiB, POST each chunk, last response is the new note id.
+**Upload:** chunk at 2 MiB, POST each chunk, last response is the new note id.
 
 ## Gotchas
 
-1. **Percent-encode `filePath`**; `+`-for-space kills the connection.
-2. **The server disappears.** Retry with backoff and expect `ConnectionResetError` mid-body.
+1. **Never send `Connection: close`.** The device answers `/download` with a truncated body (~10.6 KB
+   of a 126 KB file) and then a socket reset. `HTTP/1.0` fails the same way. This makes Python's
+   `urllib.request.urlopen` unusable, because it always sends the header — use `http.client`
+   directly. The reset is indistinguishable from the tablet sleeping, so it reads as a flaky device.
+   `filePath` encoding is *not* the trigger: `%2f`, `%2F`, raw `/`, `+` and `%20` all return 200.
+2. **The server disappears.** Retry with backoff and expect `ConnectionResetError` mid-body. It also
+   refuses connections outright unless the LAN Transfer app is foregrounded — waking the tablet is
+   not enough.
 3. `fileSize` is a string; `size` in listings is always 0.
 4. `/preview` lies about `Content-Type`.
 5. `appType` is unvalidated — a typo silently returns the root list instead of erroring.
@@ -429,61 +473,25 @@ level, and in `Audio File` folders.
 
 ## Open questions
 
-Unresolved because the tablet's server sleeps aggressively. Each has a runnable check. Answers
-should be folded back into the sections above.
+Each has a runnable check. Answers should be folded back into the sections above.
 
-### Q1. Does repackaging overwrite, or accumulate? (storage-leak bound)
-
-Decides whether a sync tool can package freely or must ration exports. If the path is identical
-across calls it overwrites and the leak is bounded at one file per (note, format). Also checks
-whether a `.pdf` export sits alongside the `.note` as a separate file.
-
-```sh
-B=http://viwoods-aipaper:8090
-pf() { curl -s -G --max-time 120 "$B/packageFile" \
-  --data-urlencode "appType=$1"  --data-urlencode "fileUrl=$2" \
-  --data-urlencode "fileFormat=$3" --data-urlencode "fileName=$4.$3" \
-  --data-urlencode "folderId=$5" --data-urlencode "isFolder=false" \
-  --data-urlencode "childFileFormat=$3"; echo; }
-
-N=c83af788-046e-472f-a895-9a322fef4ebc; F=NOTE_DEFAULT_DIR_ID_wisky_visitor_id
-pf APP_PAPER $N note "Paper 1" $F     # 1st
-pf APP_PAPER $N note "Paper 1" $F     # 2nd — same path as the 1st?
-pf APP_PAPER $N pdf  "Paper 1" $F     # sibling .pdf, or does it replace the .note?
-```
-
-Expected if the overwrite theory holds: calls 1 and 2 return an identical `data` string, and call 3
-returns the same path with a `.pdf` suffix.
-
-### Q2. Is the page thumbnail regenerated on every edit?
-
-This is load-bearing for change-detection option 2 — if the thumbnail is stale or only refreshed on
-some events, per-page `/preview` hashing silently misses edits. Needs someone at the tablet.
-
-```sh
-B=http://viwoods-aipaper:8090
-PG=b2754a9d-52a9-476e-8884-b5c5298e2f09      # a page id from Paper 1
-prev() { curl -s -G --max-time 30 "$B/preview" \
-  --data-urlencode "appType=APP_PAPER" \
-  --data-urlencode "folderId=NOTE_DEFAULT_DIR_ID_wisky_visitor_id" \
-  --data-urlencode "imageUrl=content://com.wisky.libnotewriter.contentprovider.ScreenShotProvider/screenshot/$PG" \
-  | md5sum; }
-
-prev                    # baseline
-# → on the tablet: open Paper 1, draw one visible stroke on that page, leave the note
-prev                    # changed?
-```
-
-Also worth noting alongside it: does the note's `updateTime` in `/getChildFolderList` move for the
-same edit? That would settle how much the lower-bound caveat actually bites in practice.
-
-### Q3. Does a newly added page show up anywhere without a re-download?
-
-Page ids come only from a downloaded archive, so option 2 is blind to new pages. Add a page on the
-tablet, then check whether the note's `updateTime` bumps — if it reliably does, `updateTime` is an
-adequate trigger for "re-download to re-learn the page list".
-
-### Q4. Encrypted notes
+### Q1. Encrypted notes
 
 No locked note existed on the device, so `encryption: true` is entirely untested — unknown whether
 `/packageFile` refuses, returns ciphertext, or prompts on the tablet.
+
+### Q2. What drives the cover thumbnail?
+
+A note id passed as `imageUrl` returned the `order` 1 page of a 2-page note, which was also the most
+recently modified page. Add a third page, edit `order` 0, then ask for the note id: if it returns
+`order` 0 the rule is recency, if it stays on the last page the rule is position.
+
+### Q3. Does `etag` track content once the device has synced?
+
+`etag` is **not** a local content hash, so it is no use as a cheap signal: it is empty on every page
+record and on a freshly imported note, it matches no md5 over any archive member or over the record
+itself, and it moved when only `lastSyncTime` moved. It is a value the cloud assigns.
+Reading it needs a full `/packageFile` + `/download`, and anything that pays that cost can digest
+the members instead, so this only matters if a later firmware exposes `etag` in
+`/getChildFolderList`. To settle it: one stroke, wait for a sync, then compare `etag` against the
+member digest across the same interval.
