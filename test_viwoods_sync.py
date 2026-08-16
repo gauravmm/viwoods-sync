@@ -100,24 +100,24 @@ class Recorder(Handler):
 
 
 def test_parsing() -> None:
-    n = Note(sample("Paper1.note"))
+    n = Note(sample("Paper 1.note"))
     assert n.name == "Paper 1" and len(n.pages) == 3 and not n.audio
     assert [p.order for p in n.pages] == [0, 1, 2]
     assert n.pages[0].ink and n.pages[0].thumbnail and n.pages[0].strokes
-    assert n.digest == Note(sample("Paper1.note")).digest
+    assert n.digest == Note(sample("Paper 1.note")).digest
 
-    blank = [p for p in Note(sample("Paper2.note")).pages if not p.strokes]
+    blank = [p for p in Note(sample("Paper 2.note")).pages if not p.strokes]
     assert len(blank) == 1, "Paper 2 has one blank page"
 
-    m = Note(sample("McDesignReview.note"))
+    m = Note(sample("Mc Design review.note"))
     assert len(m.pages) == 1 and len(m.audio) == 2
     assert all(a.data and a.digest for a in m.audio)
     assert m.package_name == "com.wisky.meeting"
 
 
 def test_sync() -> None:
-    paper = sample("Paper1.note")
-    meeting = sample("McDesignReview.note")
+    paper = sample("Paper 1.note")
+    meeting = sample("Mc Design review.note")
     dev = FakeDevice(
         {
             "p1": entry("p1", paper, 1000),
