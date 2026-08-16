@@ -42,7 +42,15 @@ class DeviceUnreachable(RuntimeError):
 
 
 class DeviceError(RuntimeError):
-    """The device answered with a non-200 envelope."""
+    """The device answered with a non-200 envelope.
+
+    `status` is the HTTP status, None when the raise site knows none. A 4xx is deterministic:
+    the same request fails the same way, so a caller may skip that item rather than retry it.
+    """
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status: int | None = status
 
 
 class Client:
@@ -76,7 +84,9 @@ class Client:
                 response = conn.getresponse()
                 body = response.read()
                 if response.status != 200:
-                    raise DeviceError(f"{response.status} {path}: {body[:200]!r}")
+                    raise DeviceError(
+                        f"{response.status} {path}: {body[:200]!r}", response.status
+                    )
                 return body
             except (OSError, http.client.HTTPException) as e:
                 last = e
@@ -87,8 +97,13 @@ class Client:
 
     def api(self, path: str, **params: str) -> Any:
         body: dict[str, Any] = json.loads(self.get(path, **params))
-        if body.get("code") != 200:
-            raise DeviceError(f"{path}: {body.get('msg')}")
+        code: Any = body.get("code")
+        if code != 200:
+            # The envelope code mirrors the HTTP status (spec/DISCOVERY.md), so it is what
+            # `DeviceError.status` carries here.
+            raise DeviceError(
+                f"{path}: {body.get('msg')}", code if isinstance(code, int) else None
+            )
         return body["data"]
 
     def capacity(self) -> dict[str, Any]:

@@ -1,10 +1,12 @@
 """Self-check: python3 test_viwoods_sync.py. Reads samples/, no network."""
 
+import http.client
 import io
 import os
 import tempfile
 import zipfile
 from collections.abc import Iterator
+from unittest.mock import patch
 
 from viwoods_sync import (
     ADDED,
@@ -17,7 +19,7 @@ from viwoods_sync import (
     PageEvent,
     sync,
 )
-from viwoods_sync.client import Item
+from viwoods_sync.client import Client, DeviceError, Item
 
 SAMPLES = os.path.join(os.path.dirname(__file__), "samples")
 
@@ -99,6 +101,52 @@ class Recorder(Handler):
         self.audio.append((event.change, event.name))
 
 
+class FakeConn:
+    """One canned answer, in place of http.client.HTTPConnection. Makes no network call."""
+
+    def __init__(self, host: str, port: int | None = None, timeout: float = 0) -> None:
+        self.status = 404
+
+    def request(self, method: str, url: str) -> None:
+        pass
+
+    def getresponse(self) -> "FakeConn":
+        return self
+
+    def read(self) -> bytes:
+        return b"not found"
+
+    def close(self) -> None:
+        pass
+
+
+def test_device_error_status() -> None:
+    """A 4xx is the deterministic failure a caller skips the item on, so both raise sites carry
+    the status."""
+    assert DeviceError("nothing knew a status").status is None
+
+    with patch.object(http.client, "HTTPConnection", FakeConn):
+        try:
+            Client(retries=1).get("packageFile")
+        except DeviceError as e:
+            assert e.status == 404, e.status
+        else:
+            raise AssertionError("a non-200 response must raise")
+
+    class Envelope(Client):
+        """HTTP 200 over an error envelope, which is the second raise site."""
+
+        def get(self, path: str, **params: str) -> bytes:
+            return b'{"code": 400, "msg": "Missing param [folderId]"}'
+
+    try:
+        Envelope().api("packageFile")
+    except DeviceError as e:
+        assert e.status == 400, e.status
+    else:
+        raise AssertionError("an error envelope must raise")
+
+
 def test_parsing() -> None:
     n = Note(sample("Paper 1.note"))
     assert n.name == "Paper 1" and len(n.pages) == 3 and not n.audio
@@ -176,6 +224,7 @@ def test_sync() -> None:
 
 
 if __name__ == "__main__":
+    test_device_error_status()
     test_parsing()
     test_sync()
     print("ok")
